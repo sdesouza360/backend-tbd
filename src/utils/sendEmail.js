@@ -1,11 +1,17 @@
 import nodemailer from "nodemailer";
 import dns from "dns";
 import sgMail from "@sendgrid/mail";
+import { Resend } from "resend";
 
 // Initialize SendGrid
 if (process.env.SENDGRID_API_KEY) {
   sgMail.setApiKey(process.env.SENDGRID_API_KEY);
 }
+
+const getResendClient = () => {
+  const key = process.env.RESEND_API_KEY?.trim();
+  return key ? new Resend(key) : null;
+};
 
 // Force prioritize IPv4 for network requests (fixes Gmail connection timeouts on many networks)
 if (dns.setDefaultResultOrder) {
@@ -33,20 +39,16 @@ const getTransporter = () => {
   return transporter;
 };
 
-// Validate that all required email env vars are present
+// Validate that at least one email transport is configured
 const validateEmailConfig = () => {
-  const missing = [];
-  if (!process.env.EMAIL_USER?.trim()) missing.push("EMAIL_USER");
+  const hasResend = Boolean(process.env.RESEND_API_KEY?.trim());
+  const hasSendGrid = Boolean(process.env.SENDGRID_API_KEY?.trim());
+  const hasSmtp = Boolean(process.env.EMAIL_USER?.trim() && process.env.EMAIL_APP_PASSWORD?.trim());
 
-  if (process.env.SENDGRID_API_KEY) {
-    if (!process.env.SENDGRID_API_KEY.startsWith("SG."))
-      missing.push("SENDGRID_API_KEY (invalid format, must start with SG.)");
-  } else {
-    if (!process.env.EMAIL_APP_PASSWORD?.trim()) missing.push("EMAIL_APP_PASSWORD");
-  }
-
-  if (missing.length > 0) {
-    throw new Error(`Email configuration missing or invalid: ${missing.join(", ")}`);
+  if (!hasResend && !hasSendGrid && !hasSmtp) {
+    throw new Error(
+      "Email configuration missing: set RESEND_API_KEY, SENDGRID_API_KEY, or EMAIL_USER + EMAIL_APP_PASSWORD."
+    );
   }
 };
 
@@ -326,10 +328,40 @@ const sendEmail = async (mailOptions) => {
     // Validate config first — fail fast with a clear message
     validateEmailConfig();
 
-    const senderEmail = process.env.EMAIL_USER?.trim();
+    const senderEmail = process.env.EMAIL_USER?.trim() || "info@pod360.ca";
+    const errors = [];
 
-    if (process.env.SENDGRID_API_KEY) {
-      // --- Use SendGrid API ---
+    // 1. Primary: Resend HTTPS API (3,000 free/mo, never blocked on Render)
+    const resendClient = getResendClient();
+    if (resendClient) {
+      try {
+        const resendPayload = {
+          from: `Talent By Design <${senderEmail}>`,
+          to: Array.isArray(mailOptions.to) ? mailOptions.to : [mailOptions.to],
+          replyTo: mailOptions.replyTo || senderEmail,
+          subject: mailOptions.subject,
+          html: mailOptions.html
+        };
+        if (mailOptions.attachments && mailOptions.attachments.length > 0) {
+          resendPayload.attachments = mailOptions.attachments.map((att) => ({
+            filename: att.filename,
+            content: Buffer.isBuffer(att.content) ? att.content : Buffer.from(att.content)
+          }));
+        }
+        const { data, error } = await resendClient.emails.send(resendPayload);
+        if (error) {
+          throw new Error(error.message || JSON.stringify(error));
+        }
+        console.log(">>> [EMAIL SENT VIA RESEND] to:", mailOptions.to, "id:", data?.id);
+        return;
+      } catch (resendErr) {
+        console.error(">>> [RESEND FAILED]", resendErr.message);
+        errors.push(`Resend: ${resendErr.message}`);
+      }
+    }
+
+    // 2. Fallback 1: SendGrid HTTPS API
+    if (process.env.SENDGRID_API_KEY?.trim()) {
       const msg = {
         to: mailOptions.to,
         from: {
@@ -354,8 +386,8 @@ const sendEmail = async (mailOptions) => {
       try {
         await sgMail.send(msg);
         console.log(">>> [EMAIL SENT VIA SENDGRID] to:", mailOptions.to);
+        return;
       } catch (sgError) {
-        // Log the full SendGrid error for diagnosis
         const sgStatus = sgError?.response?.status;
         const sgBody = sgError?.response?.body;
         console.error(">>> [SENDGRID FAILED]", {
@@ -363,33 +395,28 @@ const sendEmail = async (mailOptions) => {
           body: JSON.stringify(sgBody),
           message: sgError.message
         });
-
-        // Specific helpful messages
-        if (sgStatus === 403) {
-          throw new Error(
-            `SendGrid rejected the sender email "${senderEmail}". ` +
-              `Please verify this sender at https://app.sendgrid.com/settings/sender_auth`
-          );
-        } else if (sgStatus === 401) {
-          throw new Error(
-            "SendGrid API key is invalid or revoked. Check SENDGRID_API_KEY in your env."
-          );
-        } else if (sgStatus === 429) {
-          throw new Error("SendGrid rate limit reached. Please wait and try again.");
-        } else {
-          throw new Error(
-            `SendGrid error (${sgStatus}): ${sgBody?.errors?.[0]?.message || sgError.message}`
-          );
-        }
+        errors.push(
+          `SendGrid (${sgStatus || "err"}): ${sgBody?.errors?.[0]?.message || sgError.message}`
+        );
       }
-    } else {
-      // --- Fallback to Nodemailer SMTP ---
-      const info = await getTransporter().sendMail({
-        ...mailOptions,
-        from: mailOptions.from || `"Talent By Design" <${senderEmail}>`
-      });
-      console.log(">>> [EMAIL SENT VIA SMTP]:", info.response);
     }
+
+    // 3. Fallback 2: Nodemailer SMTP (Google Workspace / Gmail App Password)
+    if (process.env.EMAIL_USER?.trim() && process.env.EMAIL_APP_PASSWORD?.trim()) {
+      try {
+        const info = await getTransporter().sendMail({
+          ...mailOptions,
+          from: mailOptions.from || `"Talent By Design" <${senderEmail}>`
+        });
+        console.log(">>> [EMAIL SENT VIA SMTP]:", info.response);
+        return;
+      } catch (smtpErr) {
+        console.error(">>> [SMTP FAILED]", smtpErr.message);
+        errors.push(`SMTP: ${smtpErr.message}`);
+      }
+    }
+
+    throw new Error(errors.join(" | ") || "No email provider succeeded.");
   } catch (error) {
     console.error(">>> [EMAIL FAIL]:", error.message);
     throw new Error(`Failed to send email: ${error.message}`);
@@ -593,7 +620,7 @@ export const sendAssessmentResetEmail = async (email, link, firstName, orgName) 
 };
 
 export const sendContactUsEmail = async ({ firstName, lastName, email, phone, message }) => {
-  const adminEmail = process.env.ADMIN_EMAIL || process.env.EMAIL_USER || "infopod360@gmail.com";
+  const adminEmail = process.env.ADMIN_EMAIL || process.env.EMAIL_USER || "info@pod360.ca";
   const subject = `New Contact Us Form Submission from ${firstName} ${lastName}`;
 
   const content = `
