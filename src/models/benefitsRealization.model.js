@@ -113,34 +113,6 @@ const scorecardDriverSchema = new Schema(
   { _id: false }
 );
 
-const siteScorecardSchema = new Schema(
-  {
-    siteId: { type: String, required: true },
-    siteName: { type: String, required: true },
-    departmentCode: { type: String, default: "PRM" },
-    goLiveDate: { type: String, default: "June 2, 2026" },
-    benefitsOwner: { type: String, default: "Joanne Rajotte" },
-    overrideRag: {
-      type: String,
-      enum: ["Auto", "Green", "Amber", "Red"],
-      default: "Auto"
-    },
-    overrideReason: { type: String, default: "" },
-    scorecard: [scorecardDriverSchema]
-  },
-  { _id: false }
-);
-
-const projectWaveSchema = new Schema(
-  {
-    projectId: { type: String, required: true },
-    projectName: { type: String, required: true },
-    status: { type: String, default: "Active" },
-    sites: [siteScorecardSchema]
-  },
-  { _id: false }
-);
-
 const outcomesSchema = new Schema(
   {
     folderCount: {
@@ -158,11 +130,43 @@ const outcomesSchema = new Schema(
       current: { type: Number, default: 41 },
       percentChange: { type: Number, default: -88.2 }
     },
+    maxDepthBaseline: { type: Number, default: 8 },
+    maxDepthCurrent: { type: Number, default: 2 },
     everyoneGrants: { type: Number, default: 0 },
     folderExceptions: { type: Number, default: 0 },
     trainedStaff: { type: Number, default: 2 },
     totalStaff: { type: Number, default: 2 },
     activeFiles: { type: Number, default: 227 }
+  },
+  { _id: false }
+);
+
+const siteScorecardSchema = new Schema(
+  {
+    siteId: { type: String, required: true },
+    siteName: { type: String, required: true },
+    departmentCode: { type: String, default: "PRM" },
+    goLiveDate: { type: String, default: "June 2, 2026" },
+    benefitsOwner: { type: String, default: "Joanne Rajotte" },
+    overrideRag: {
+      type: String,
+      enum: ["Auto", "Green", "Amber", "Red"],
+      default: "Auto"
+    },
+    overrideReason: { type: String, default: "" },
+    scorecard: [scorecardDriverSchema],
+    outcomes: { type: outcomesSchema, default: undefined },
+    needsAttention: { type: [needsAttentionSchema], default: undefined }
+  },
+  { _id: false }
+);
+
+const projectWaveSchema = new Schema(
+  {
+    projectId: { type: String, required: true },
+    projectName: { type: String, required: true },
+    status: { type: String, default: "Active" },
+    sites: [siteScorecardSchema]
   },
   { _id: false }
 );

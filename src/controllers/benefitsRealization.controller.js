@@ -5,10 +5,12 @@ import fs from "fs";
 import { fileURLToPath } from "url";
 import {
   computeRagSummary,
+  createZeroOutcomes,
   hydrateRecordWithRagAndProjects,
   hydrateScorecardKpis
 } from "../utils/benefitsRagHelper.js";
 import { buildSixTabBenefitsWorkbook } from "../utils/benefitsExcelBuilder.js";
+import { parseBenefitsTrackerWorkbook } from "../utils/benefitsExcelImporter.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -271,9 +273,22 @@ export const updateNeedsAttention = async (req, res) => {
       });
     }
 
-    const { orgName, id, recommendation, severity, healthStatus } = req.body;
+    const {
+      orgName,
+      projectId,
+      siteId,
+      mode = "update",
+      id,
+      title,
+      issue,
+      impact,
+      category,
+      recommendation,
+      severity,
+      healthStatus
+    } = req.body;
 
-    if (!id) {
+    if (mode !== "add" && !id) {
       return res.status(400).json({
         success: false,
         message: "id is required."
@@ -290,23 +305,86 @@ export const updateNeedsAttention = async (req, res) => {
       });
     }
 
-    const item = record.needsAttention.find((na) => na.id === id);
-    if (!item) {
-      return res.status(404).json({
-        success: false,
-        message: `Needs attention item '${id}' not found.`
-      });
+    let targetSite = null;
+    let isPrimarySite = true;
+    if (projectId && siteId && Array.isArray(record.projects) && record.projects.length > 0) {
+      const pIdx = record.projects.findIndex((p) => p.projectId === projectId);
+      const proj = pIdx >= 0 ? record.projects[pIdx] : null;
+      const sIdx = proj ? (proj.sites || []).findIndex((s) => s.siteId === siteId) : -1;
+      if (proj && sIdx >= 0) {
+        targetSite = proj.sites[sIdx];
+        isPrimarySite = pIdx === 0 && sIdx === 0;
+        if (!Array.isArray(targetSite.needsAttention)) {
+          targetSite.needsAttention = isPrimarySite
+            ? (record.needsAttention || []).map((na) => (na.toObject ? na.toObject() : { ...na }))
+            : [];
+        }
+      }
     }
 
-    if (recommendation !== undefined) item.recommendation = recommendation;
-    if (severity !== undefined) item.severity = severity;
-    if (healthStatus !== undefined) item.healthStatus = healthStatus;
+    const targetList = targetSite ? targetSite.needsAttention : record.needsAttention;
+
+    if (mode === "add") {
+      if (!title || !issue) {
+        return res.status(400).json({
+          success: false,
+          message: "title and issue are required to add a focus area."
+        });
+      }
+      const newItem = {
+        id: `NA-${Date.now()}`,
+        category: category || "SITE FOCUS AREA",
+        severity: severity || "Medium",
+        healthStatus: healthStatus || "Monitor",
+        title: String(title).trim(),
+        issue: String(issue).trim(),
+        impact: String(impact || "Site benefits realization").trim(),
+        recommendation: String(recommendation || "").trim(),
+        score: 0
+      };
+      targetList.push(newItem);
+    } else if (mode === "delete") {
+      const idx = targetList.findIndex((na) => na.id === id);
+      if (idx === -1) {
+        return res.status(404).json({
+          success: false,
+          message: `Needs attention item '${id}' not found.`
+        });
+      }
+      targetList.splice(idx, 1);
+    } else {
+      const item = targetList.find((na) => na.id === id);
+      if (!item) {
+        return res.status(404).json({
+          success: false,
+          message: `Needs attention item '${id}' not found.`
+        });
+      }
+
+      if (title !== undefined) item.title = title;
+      if (issue !== undefined) item.issue = issue;
+      if (recommendation !== undefined) item.recommendation = recommendation;
+      if (severity !== undefined) item.severity = severity;
+      if (healthStatus !== undefined) item.healthStatus = healthStatus;
+    }
+
+    if (targetSite) {
+      if (isPrimarySite) {
+        record.needsAttention = targetSite.needsAttention;
+      }
+      record.markModified("projects");
+    }
 
     await record.save();
 
     return res.status(200).json({
       success: true,
-      message: `Needs attention item ${id} updated`,
+      message:
+        mode === "add"
+          ? "Focus area added successfully"
+          : mode === "delete"
+            ? "Focus area removed"
+            : `Needs attention item ${id} updated`,
       data: hydrateRecordWithRagAndProjects(record)
     });
   } catch (error) {
@@ -443,7 +521,21 @@ export const updateOutcomes = async (req, res) => {
       return res.status(403).json({ success: false, message: "Access denied." });
     }
 
-    const { orgName, trainedStaff, totalStaff, activeFiles } = req.body;
+    const {
+      orgName,
+      projectId,
+      siteId,
+      trainedStaff,
+      totalStaff,
+      activeFiles,
+      folderCount,
+      duplicateFiles,
+      genericNames,
+      maxDepthBaseline,
+      maxDepthCurrent,
+      everyoneGrants,
+      folderExceptions
+    } = req.body;
     const orgTarget = isSuperAdmin
       ? orgName || req.user?.orgName || "Langara College"
       : req.user?.orgName || "Langara College";
@@ -455,15 +547,52 @@ export const updateOutcomes = async (req, res) => {
         .json({ success: false, message: `Record for '${orgTarget}' not found.` });
     }
 
-    if (trainedStaff !== undefined) record.outcomes.trainedStaff = Number(trainedStaff);
-    if (totalStaff !== undefined) record.outcomes.totalStaff = Number(totalStaff);
-    if (activeFiles !== undefined) record.outcomes.activeFiles = Number(activeFiles);
+    let targetSite = null;
+    let isPrimarySite = true;
+    if (projectId && siteId && Array.isArray(record.projects) && record.projects.length > 0) {
+      const pIdx = record.projects.findIndex((p) => p.projectId === projectId);
+      const proj = pIdx >= 0 ? record.projects[pIdx] : null;
+      const sIdx = proj ? (proj.sites || []).findIndex((s) => s.siteId === siteId) : -1;
+      if (proj && sIdx >= 0) {
+        targetSite = proj.sites[sIdx];
+        isPrimarySite = pIdx === 0 && sIdx === 0;
+        if (!targetSite.outcomes) {
+          targetSite.outcomes = isPrimarySite
+            ? record.outcomes?.toObject
+              ? record.outcomes.toObject()
+              : { ...(record.outcomes || {}) }
+            : createZeroOutcomes();
+        }
+      }
+    }
+
+    const targetOutcomes = targetSite ? targetSite.outcomes : record.outcomes;
+
+    if (trainedStaff !== undefined) targetOutcomes.trainedStaff = Number(trainedStaff);
+    if (totalStaff !== undefined) targetOutcomes.totalStaff = Number(totalStaff);
+    if (activeFiles !== undefined) targetOutcomes.activeFiles = Number(activeFiles);
+    if (folderCount !== undefined) targetOutcomes.folderCount = folderCount;
+    if (duplicateFiles !== undefined) targetOutcomes.duplicateFiles = duplicateFiles;
+    if (genericNames !== undefined) targetOutcomes.genericNames = genericNames;
+    if (maxDepthBaseline !== undefined) targetOutcomes.maxDepthBaseline = Number(maxDepthBaseline);
+    if (maxDepthCurrent !== undefined) targetOutcomes.maxDepthCurrent = Number(maxDepthCurrent);
+    if (everyoneGrants !== undefined) targetOutcomes.everyoneGrants = Number(everyoneGrants);
+    if (folderExceptions !== undefined) targetOutcomes.folderExceptions = Number(folderExceptions);
 
     // Sync B8 evidence text if trainedStaff/totalStaff changed
-    const b8 = record.scorecard?.find((d) => d.driverId === "B8");
-    if (b8 && record.outcomes.totalStaff > 0) {
-      const pct = Math.round((record.outcomes.trainedStaff / record.outcomes.totalStaff) * 100);
-      b8.evidence = `4.5/5 training satisfaction, 4.5/5 team responsiveness; ${pct}% staff training completion (${record.outcomes.trainedStaff}/${record.outcomes.totalStaff} PRM staff).`;
+    const targetScorecard = targetSite ? targetSite.scorecard : record.scorecard;
+    const b8 = targetScorecard?.find((d) => d.driverId === "B8");
+    if (b8 && targetOutcomes.totalStaff > 0) {
+      const pct = Math.round((targetOutcomes.trainedStaff / targetOutcomes.totalStaff) * 100);
+      const deptLabel = targetSite?.departmentCode || "PRM";
+      b8.evidence = `Training completion: ${pct}% (${targetOutcomes.trainedStaff}/${targetOutcomes.totalStaff} ${deptLabel} staff).`;
+    }
+
+    if (targetSite) {
+      if (isPrimarySite) {
+        record.outcomes = targetSite.outcomes;
+      }
+      record.markModified("projects");
     }
 
     await record.save();
@@ -953,7 +1082,9 @@ export const addProjectOrSite = async (req, res) => {
       benefitsOwner: String(benefitsOwner || "TBD").trim(),
       overrideRag: "Auto",
       overrideReason: "",
-      scorecard: templateScorecard
+      scorecard: templateScorecard,
+      outcomes: createZeroOutcomes(),
+      needsAttention: []
     });
 
     if (mode === "project") {
@@ -1073,6 +1204,10 @@ export const exportBenefitsExcel = async (req, res) => {
           businessUnit: targetSite.siteName || data.businessUnit,
           goLiveDate: targetSite.goLiveDate || data.goLiveDate,
           scorecard: siteScorecard,
+          outcomes: targetSite.outcomes || data.outcomes,
+          needsAttention: Array.isArray(targetSite.needsAttention)
+            ? targetSite.needsAttention
+            : data.needsAttention,
           ragSummary: targetSite.ragSummary || data.ragSummary,
           siteOverrideRag: targetSite.overrideRag || "Auto",
           siteOverrideReason: targetSite.overrideReason || ""
@@ -1094,6 +1229,125 @@ export const exportBenefitsExcel = async (req, res) => {
   } catch (error) {
     console.error("[BENEFITS EXPORT ERROR]", error);
     return res.status(500).json({ message: "Failed to export Excel report", error: error.message });
+  }
+};
+
+/**
+ * @desc    Import 04 Benefits Tracker Excel (.xlsx / .xls) to update a site's KPIs, RAG, outcomes & focus areas
+ * @route   POST /api/v1/benefits/import-excel
+ * @access  Private (Admin / SuperAdmin)
+ */
+export const importBenefitsExcel = async (req, res) => {
+  try {
+    const userRole = (req.user?.role || "").toLowerCase();
+    const isSuperAdmin = userRole === "superadmin";
+    if (!isSuperAdmin && userRole !== "admin") {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied. Only Admins or SuperAdmins can import Benefits Tracker workbooks."
+      });
+    }
+
+    if (!req.file || !req.file.buffer) {
+      return res.status(400).json({
+        success: false,
+        message: "Please upload a valid .xlsx or .xls Benefits Tracker Excel file."
+      });
+    }
+
+    const { orgName, projectId, siteId, dryRun } = req.body || {};
+    const orgTarget = resolveTenantOrg(req, orgName);
+    const record = await findBenefitsDoc(orgTarget, false, false);
+
+    if (!record) {
+      return res.status(404).json({
+        success: false,
+        message: `Benefits Realization record for '${orgTarget}' not found.`
+      });
+    }
+
+    const hydrated = hydrateRecordWithRagAndProjects(record);
+    if (!Array.isArray(record.projects) || record.projects.length === 0) {
+      record.projects = hydrated.projects.map(({ siteRagCounts, ...p }) => ({
+        ...p,
+        sites: (p.sites || []).map(({ ragSummary, ...s }) => s)
+      }));
+    }
+
+    const pIdx = projectId
+      ? record.projects.findIndex((p) => p.projectId === projectId)
+      : 0;
+    const targetProj = record.projects[pIdx >= 0 ? pIdx : 0];
+    if (!targetProj || !Array.isArray(targetProj.sites) || targetProj.sites.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Target project/site not found."
+      });
+    }
+
+    const sIdx = siteId
+      ? targetProj.sites.findIndex((s) => s.siteId === siteId)
+      : 0;
+    const targetSite = targetProj.sites[sIdx >= 0 ? sIdx : 0];
+    const isPrimarySite = (pIdx >= 0 ? pIdx : 0) === 0 && (sIdx >= 0 ? sIdx : 0) === 0;
+
+    const parsed = parseBenefitsTrackerWorkbook(
+      req.file.buffer,
+      targetSite.scorecard || record.scorecard || []
+    );
+
+    if (String(dryRun).toLowerCase() === "true") {
+      return res.status(200).json({
+        success: true,
+        dryRun: true,
+        siteName: targetSite.siteName,
+        projectName: targetProj.projectName,
+        sheetUsed: parsed.sheetUsed,
+        summary: parsed.summary
+      });
+    }
+
+    targetSite.scorecard = parsed.scorecard;
+
+    if (parsed.outcomesPatch && Object.keys(parsed.outcomesPatch).length > 0) {
+      const baseOutcomes = targetSite.outcomes?.toObject
+        ? targetSite.outcomes.toObject()
+        : targetSite.outcomes
+          ? { ...targetSite.outcomes }
+          : createZeroOutcomes();
+      targetSite.outcomes = {
+        ...baseOutcomes,
+        ...parsed.outcomesPatch
+      };
+    }
+
+    if (Array.isArray(parsed.needsAttention) && parsed.needsAttention.length > 0) {
+      targetSite.needsAttention = parsed.needsAttention;
+    }
+
+    if (isPrimarySite) {
+      record.scorecard = targetSite.scorecard;
+      if (targetSite.outcomes) record.outcomes = targetSite.outcomes;
+      if (Array.isArray(targetSite.needsAttention)) {
+        record.needsAttention = targetSite.needsAttention;
+      }
+    }
+
+    record.markModified("projects");
+    await record.save();
+
+    return res.status(200).json({
+      success: true,
+      message: `Imported ${parsed.summary.kpisCount} KPIs across ${parsed.summary.benefitsCount} benefits into ${targetSite.siteName}.`,
+      summary: parsed.summary,
+      data: hydrateRecordWithRagAndProjects(record)
+    });
+  } catch (error) {
+    console.error("[BENEFITS IMPORT EXCEL ERROR]", error);
+    return res.status(400).json({
+      success: false,
+      message: error.message || "Failed to import Benefits Tracker Excel file."
+    });
   }
 };
 

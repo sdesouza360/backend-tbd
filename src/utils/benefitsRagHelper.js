@@ -839,10 +839,29 @@ export const hydrateScorecardKpis = (scorecard = []) => {
   });
 };
 
+export const createZeroOutcomes = () => ({
+  folderCount: { baseline: 0, current: 0, percentChange: 0 },
+  duplicateFiles: { baseline: 0, current: 0, percentChange: 0 },
+  genericNames: { baseline: 0, current: 0, percentChange: 0 },
+  maxDepthBaseline: 0,
+  maxDepthCurrent: 0,
+  everyoneGrants: 0,
+  folderExceptions: 0,
+  trainedStaff: 0,
+  totalStaff: 0,
+  activeFiles: 0
+});
+
 export const hydrateRecordWithRagAndProjects = (doc) => {
   if (!doc) return doc;
   const obj = doc?.toObject ? doc.toObject() : { ...doc };
   obj.scorecard = hydrateScorecardKpis(obj.scorecard || []);
+  const primaryOutcomes = {
+    maxDepthBaseline: 8,
+    maxDepthCurrent: 2,
+    ...(obj.outcomes || {})
+  };
+  const primaryNeedsAttention = Array.isArray(obj.needsAttention) ? obj.needsAttention : [];
 
   if (!Array.isArray(obj.projects) || obj.projects.length === 0) {
     obj.projects = [
@@ -859,18 +878,35 @@ export const hydrateRecordWithRagAndProjects = (doc) => {
             benefitsOwner: "Joanne Rajotte",
             overrideRag: obj.siteOverrideRag || "Auto",
             overrideReason: obj.siteOverrideReason || "",
-            scorecard: obj.scorecard
+            scorecard: obj.scorecard,
+            outcomes: primaryOutcomes,
+            needsAttention: primaryNeedsAttention
           }
         ]
       }
     ];
   } else {
-    obj.projects = obj.projects.map((p) => ({
+    obj.projects = obj.projects.map((p, pIdx) => ({
       ...p,
-      sites: (p.sites || []).map((s) => ({
-        ...s,
-        scorecard: hydrateScorecardKpis(s.scorecard || obj.scorecard)
-      }))
+      sites: (p.sites || []).map((s, sIdx) => {
+        const isPrimarySite = pIdx === 0 && sIdx === 0;
+        const hasSiteOutcomes = s.outcomes && typeof s.outcomes === "object";
+        const hasSiteNeedsAttention = Array.isArray(s.needsAttention);
+        return {
+          ...s,
+          scorecard: hydrateScorecardKpis(s.scorecard || obj.scorecard),
+          outcomes: hasSiteOutcomes
+            ? s.outcomes
+            : isPrimarySite
+              ? primaryOutcomes
+              : createZeroOutcomes(),
+          needsAttention: hasSiteNeedsAttention
+            ? s.needsAttention
+            : isPrimarySite
+              ? primaryNeedsAttention
+              : []
+        };
+      })
     }));
   }
 

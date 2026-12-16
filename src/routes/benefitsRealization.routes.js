@@ -1,4 +1,5 @@
 import { Router } from "express";
+import multer from "multer";
 import { flexibleProtect } from "../middlewares/auth.middleware.js";
 import {
   getBenefitsRealization,
@@ -14,10 +15,15 @@ import {
   addProjectOrSite,
   deleteProjectSite,
   exportBenefitsExcel,
+  importBenefitsExcel,
   exportBenefitsPptx
 } from "../controllers/benefitsRealization.controller.js";
 
 const router = Router();
+const excelUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024 }
+});
 
 /**
  * @swagger
@@ -50,6 +56,12 @@ const router = Router();
  *               format: binary
  */
 router.get("/export-excel", flexibleProtect, exportBenefitsExcel);
+router.post(
+  "/import-excel",
+  flexibleProtect,
+  excelUpload.single("file"),
+  importBenefitsExcel
+);
 
 /**
  * @swagger
