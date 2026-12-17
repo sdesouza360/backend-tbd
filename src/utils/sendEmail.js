@@ -660,3 +660,75 @@ export const sendContactUsEmail = async ({ firstName, lastName, email, phone, me
     html: getEmailWrapper(firstName, content)
   });
 };
+
+export const sendDemoAccessEmail = async ({
+  fullName,
+  email,
+  company,
+  industry,
+  companySize,
+  initiative,
+}) => {
+  const adminEmail = process.env.ADMIN_EMAIL || process.env.EMAIL_USER || "info@pod360.ca";
+  const displayName = fullName || email;
+  const subject = `New POD-360™ Demo Video Lead: ${displayName}${company ? ` (${company})` : ""}`;
+  const submittedAt = new Date().toLocaleString("en-CA", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "America/Vancouver",
+  });
+
+  const content = `
+    <h2 style="font-size: 22px; color: #0f172a; margin-bottom: 16px; font-weight: 700;">New Demo Video Lead</h2>
+    <p style="font-size: 15px; color: #334155; line-height: 1.6; margin-bottom: 24px;">
+      A prospective client unlocked and started watching the <strong>POD-360™ Platform Demo</strong>.
+    </p>
+
+    <table border="0" cellpadding="0" cellspacing="0" width="100%" style="font-size: 15px; margin-bottom: 28px; border-collapse: separate; border-spacing: 0; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;">
+      <tr>
+        <td style="padding: 14px 20px; background-color: #f8fafc; font-weight: 600; width: 180px; border-bottom: 1px solid #e2e8f0; color: #64748b; text-transform: uppercase; font-size: 12px; letter-spacing: 0.05em;">Full Name</td>
+        <td style="padding: 14px 20px; border-bottom: 1px solid #e2e8f0; background-color: #ffffff; color: #0f172a; font-weight: 600;">${fullName || "N/A"}</td>
+      </tr>
+      <tr>
+        <td style="padding: 14px 20px; background-color: #f8fafc; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #64748b; text-transform: uppercase; font-size: 12px; letter-spacing: 0.05em;">Business Email</td>
+        <td style="padding: 14px 20px; border-bottom: 1px solid #e2e8f0; background-color: #ffffff; color: #0f172a; font-weight: 600;">
+          <a href="mailto:${email}" style="color: #185792; text-decoration: none;">${email}</a>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding: 14px 20px; background-color: #f8fafc; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #64748b; text-transform: uppercase; font-size: 12px; letter-spacing: 0.05em;">Company</td>
+        <td style="padding: 14px 20px; border-bottom: 1px solid #e2e8f0; background-color: #ffffff; color: #0f172a; font-weight: 500;">${company || "N/A"}</td>
+      </tr>
+      <tr>
+        <td style="padding: 14px 20px; background-color: #f8fafc; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #64748b; text-transform: uppercase; font-size: 12px; letter-spacing: 0.05em;">Industry</td>
+        <td style="padding: 14px 20px; border-bottom: 1px solid #e2e8f0; background-color: #ffffff; color: #334155;">${industry || "N/A"}</td>
+      </tr>
+      <tr>
+        <td style="padding: 14px 20px; background-color: #f8fafc; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #64748b; text-transform: uppercase; font-size: 12px; letter-spacing: 0.05em;">Company Size</td>
+        <td style="padding: 14px 20px; border-bottom: 1px solid #e2e8f0; background-color: #ffffff; color: #334155;">${companySize || "N/A"}</td>
+      </tr>
+      <tr>
+        <td style="padding: 14px 20px; background-color: #f8fafc; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #64748b; text-transform: uppercase; font-size: 12px; letter-spacing: 0.05em;">Initiative</td>
+        <td style="padding: 14px 20px; border-bottom: 1px solid #e2e8f0; background-color: #ffffff; color: #334155;">${initiative || "N/A"}</td>
+      </tr>
+      <tr>
+        <td style="padding: 14px 20px; background-color: #f8fafc; font-weight: 600; color: #64748b; text-transform: uppercase; font-size: 12px; letter-spacing: 0.05em;">Accessed At</td>
+        <td style="padding: 14px 20px; background-color: #ffffff; color: #334155;">${submittedAt} PT</td>
+      </tr>
+    </table>
+
+    <div style="margin: 32px 0;">
+      <a href="mailto:${email}" style="display: inline-block; padding: 12px 32px; background: #448cd2; color: #ffffff; text-decoration: none; border-radius: 32px; font-size: 15px; font-weight: 600; cursor: pointer; box-shadow: 0 4px 14px 0 rgba(68, 140, 210, 0.39);">
+        Follow Up with ${fullName || "Lead"}
+      </a>
+    </div>
+  `;
+
+  await sendEmail({
+    from: `"POD-360" <${process.env.EMAIL_USER || "info@pod360.ca"}>`,
+    to: adminEmail,
+    replyTo: email,
+    subject,
+    html: getEmailWrapper("POD-360 Team", content),
+  });
+};

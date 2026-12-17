@@ -1,5 +1,8 @@
 import express from "express";
-import { submitContactForm } from "../controllers/contact.controller.js";
+import {
+  submitContactForm,
+  submitDemoAccess,
+} from "../controllers/contact.controller.js";
 
 const router = express.Router();
 
@@ -86,5 +89,6 @@ const router = express.Router();
  *                   example: Internal server error while processing the contact form
  */
 router.post("/", submitContactForm);
+router.post("/demo-access", submitDemoAccess);
 
 export default router;
