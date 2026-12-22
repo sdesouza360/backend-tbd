@@ -5,43 +5,43 @@ const demoLeadSchema = new mongoose.Schema(
     fullName: {
       type: String,
       trim: true,
-      default: "",
+      default: ""
     },
     email: {
       type: String,
       required: true,
       trim: true,
       lowercase: true,
-      index: true,
+      index: true
     },
     company: {
       type: String,
       trim: true,
-      default: "",
+      default: ""
     },
     industry: {
       type: String,
       trim: true,
-      default: "",
+      default: ""
     },
     companySize: {
       type: String,
       trim: true,
-      default: "",
+      default: ""
     },
     initiative: {
       type: String,
       trim: true,
-      default: "",
+      default: ""
     },
     source: {
       type: String,
       trim: true,
-      default: "explore-demo",
-    },
+      default: "explore-demo"
+    }
   },
   {
-    timestamps: true,
+    timestamps: true
   }
 );
 

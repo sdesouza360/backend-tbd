@@ -1274,9 +1274,7 @@ export const importBenefitsExcel = async (req, res) => {
       }));
     }
 
-    const pIdx = projectId
-      ? record.projects.findIndex((p) => p.projectId === projectId)
-      : 0;
+    const pIdx = projectId ? record.projects.findIndex((p) => p.projectId === projectId) : 0;
     const targetProj = record.projects[pIdx >= 0 ? pIdx : 0];
     if (!targetProj || !Array.isArray(targetProj.sites) || targetProj.sites.length === 0) {
       return res.status(404).json({
@@ -1285,9 +1283,7 @@ export const importBenefitsExcel = async (req, res) => {
       });
     }
 
-    const sIdx = siteId
-      ? targetProj.sites.findIndex((s) => s.siteId === siteId)
-      : 0;
+    const sIdx = siteId ? targetProj.sites.findIndex((s) => s.siteId === siteId) : 0;
     const targetSite = targetProj.sites[sIdx >= 0 ? sIdx : 0];
     const isPrimarySite = (pIdx >= 0 ? pIdx : 0) === 0 && (sIdx >= 0 ? sIdx : 0) === 0;
 

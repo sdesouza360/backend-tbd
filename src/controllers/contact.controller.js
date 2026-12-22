@@ -43,7 +43,7 @@ export const submitDemoAccess = async (req, res) => {
     if (!rawEmail || !emailRegex.test(rawEmail)) {
       return res.status(400).json({
         success: false,
-        message: "Please provide a valid business email address.",
+        message: "Please provide a valid business email address."
       });
     }
 
@@ -56,7 +56,7 @@ export const submitDemoAccess = async (req, res) => {
       industry: clean(req.body?.industry),
       companySize: clean(req.body?.companySize),
       initiative: clean(req.body?.initiative),
-      source: "explore-demo",
+      source: "explore-demo"
     };
 
     const savedLead = await DemoLead.create(leadPayload);
@@ -70,13 +70,13 @@ export const submitDemoAccess = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: "Demo access recorded successfully",
-      data: { id: savedLead._id },
+      data: { id: savedLead._id }
     });
   } catch (error) {
     console.error("Error in submitDemoAccess:", error);
     return res.status(500).json({
       success: false,
-      message: "Internal server error while recording demo access",
+      message: "Internal server error while recording demo access"
     });
   }
 };

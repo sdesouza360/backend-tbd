@@ -667,7 +667,7 @@ export const sendDemoAccessEmail = async ({
   company,
   industry,
   companySize,
-  initiative,
+  initiative
 }) => {
   const adminEmail = process.env.ADMIN_EMAIL || process.env.EMAIL_USER || "info@pod360.ca";
   const displayName = fullName || email;
@@ -675,7 +675,7 @@ export const sendDemoAccessEmail = async ({
   const submittedAt = new Date().toLocaleString("en-CA", {
     dateStyle: "medium",
     timeStyle: "short",
-    timeZone: "America/Vancouver",
+    timeZone: "America/Vancouver"
   });
 
   const content = `
@@ -729,6 +729,6 @@ export const sendDemoAccessEmail = async ({
     to: adminEmail,
     replyTo: email,
     subject,
-    html: getEmailWrapper("POD-360 Team", content),
+    html: getEmailWrapper("POD-360 Team", content)
   });
 };

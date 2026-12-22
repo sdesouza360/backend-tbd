@@ -56,12 +56,7 @@ const excelUpload = multer({
  *               format: binary
  */
 router.get("/export-excel", flexibleProtect, exportBenefitsExcel);
-router.post(
-  "/import-excel",
-  flexibleProtect,
-  excelUpload.single("file"),
-  importBenefitsExcel
-);
+router.post("/import-excel", flexibleProtect, excelUpload.single("file"), importBenefitsExcel);
 
 /**
  * @swagger

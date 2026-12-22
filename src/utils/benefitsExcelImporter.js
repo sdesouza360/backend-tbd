@@ -48,7 +48,11 @@ const computePctChange = (baseline, current) => {
 const findHeaderRowAndCols = (rows) => {
   for (let r = 0; r < Math.min(rows.length, 20); r++) {
     const row = rows[r] || [];
-    const normalized = row.map((c) => String(c || "").trim().toLowerCase());
+    const normalized = row.map((c) =>
+      String(c || "")
+        .trim()
+        .toLowerCase()
+    );
     const benefitIdIdx = normalized.findIndex((c) => /^benefit\s*id$/.test(c));
     const kpiIdx = normalized.findIndex(
       (c) => c.includes("kpi / survey") || c === "kpi" || c.includes("kpi name")
@@ -56,7 +60,9 @@ const findHeaderRowAndCols = (rows) => {
     const ragIdx = normalized.findIndex((c) => c === "rag status" || c === "rag");
     if (benefitIdIdx !== -1 && (kpiIdx !== -1 || ragIdx !== -1)) {
       const findCol = (patterns) =>
-        normalized.findIndex((c) => patterns.some((p) => (p instanceof RegExp ? p.test(c) : c.includes(p))));
+        normalized.findIndex((c) =>
+          patterns.some((p) => (p instanceof RegExp ? p.test(c) : c.includes(p)))
+        );
       return {
         headerRowIdx: r,
         cols: {
@@ -163,8 +169,7 @@ export const parseBenefitsTrackerWorkbook = (buffer, existingScorecard = []) => 
     if (!/^B\d+$/i.test(rawBenefitId)) continue;
 
     const driverId = rawBenefitId.toUpperCase();
-    const benefitName =
-      cols.benefitName >= 0 ? String(row[cols.benefitName] || "").trim() : "";
+    const benefitName = cols.benefitName >= 0 ? String(row[cols.benefitName] || "").trim() : "";
     const kpiName = cols.kpiName >= 0 ? String(row[cols.kpiName] || "").trim() : "";
     if (!kpiName) continue;
 
@@ -198,15 +203,11 @@ export const parseBenefitsTrackerWorkbook = (buffer, existingScorecard = []) => 
       category: inferCategory(sourceVal),
       source: sourceVal || "Technical M365 Audit",
       baseline: cols.baseline >= 0 ? String(row[cols.baseline] ?? "n/a").trim() || "n/a" : "n/a",
-      actualValue:
-        cols.actualValue >= 0 ? String(row[cols.actualValue] ?? "").trim() : "",
-      variance:
-        cols.variance >= 0 ? String(row[cols.variance] ?? "n/a").trim() || "n/a" : "n/a",
-      thresholdRule:
-        cols.thresholdRule >= 0 ? String(row[cols.thresholdRule] || "").trim() : "",
+      actualValue: cols.actualValue >= 0 ? String(row[cols.actualValue] ?? "").trim() : "",
+      variance: cols.variance >= 0 ? String(row[cols.variance] ?? "n/a").trim() || "n/a" : "n/a",
+      thresholdRule: cols.thresholdRule >= 0 ? String(row[cols.thresholdRule] || "").trim() : "",
       finding: cols.finding >= 0 ? String(row[cols.finding] || "").trim() : "",
-      mappingBasis:
-        cols.mappingBasis >= 0 ? String(row[cols.mappingBasis] || "").trim() : "",
+      mappingBasis: cols.mappingBasis >= 0 ? String(row[cols.mappingBasis] || "").trim() : "",
       ragBasis: cols.ragBasis >= 0 ? String(row[cols.ragBasis] || "").trim() : "",
       ragStatus
     });
@@ -288,9 +289,10 @@ export const parseBenefitsTrackerWorkbook = (buffer, existingScorecard = []) => 
         const impact = String(row[5] || "").trim();
         const recommendation = String(row[6] || "").trim();
         if (!catOrTitle || !issue) continue;
-        const severity = ["Critical", "High", "Medium", "Low"].find(
-          (s) => s.toLowerCase() === severityRaw.toLowerCase()
-        ) || "Medium";
+        const severity =
+          ["Critical", "High", "Medium", "Low"].find(
+            (s) => s.toLowerCase() === severityRaw.toLowerCase()
+          ) || "Medium";
         parsedNa.push({
           id: id || `NA-${parsedNa.length + 1}`,
           category: catOrTitle,
